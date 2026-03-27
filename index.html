@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ajami Atlas — Africa's Arabic-Script Languages</title>
+  <meta name="description" content="Interactive explorer of Ajami — African languages written in adapted Arabic script, from Wolofal to Swahili Ajami." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #071019;
+      --panel: rgba(13, 24, 40, 0.82);
+      --line: rgba(122, 162, 247, 0.18);
+      --gold: #f7b955;
+      --teal: #59d0c2;
+      --ink: #a9bcff;
+      --rose: #ff8db8;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: 'Inter', system-ui, sans-serif;
+      background:
+        radial-gradient(circle at 15% 15%, rgba(89, 208, 194, 0.11), transparent 0 25%),
+        radial-gradient(circle at 85% 18%, rgba(247, 185, 85, 0.12), transparent 0 24%),
+        radial-gradient(circle at 50% 95%, rgba(169, 188, 255, 0.12), transparent 0 30%),
+        linear-gradient(180deg, #040913 0%, #071019 35%, #08121c 100%);
+      color: #edf4ff;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .glass {
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,0.08);
+      box-shadow: 0 16px 60px rgba(0,0,0,0.28);
+      backdrop-filter: blur(18px);
+    }
+    .arabic {
+      font-family: 'Noto Naskh Arabic', serif;
+      direction: rtl;
+      unicode-bidi: plaintext;
+    }
+    .hero-grid {
+      background-image:
+        linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    .script-shell {
+      position: relative;
+      min-height: 11rem;
+      border-radius: 1.5rem;
+      border: 1px solid rgba(255,255,255,0.08);
+      background:
+        radial-gradient(circle at 30% 35%, rgba(247,185,85,0.12), transparent 0 40%),
+        linear-gradient(135deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02));
+      overflow: hidden;
+    }
+    .script-base,
+    .script-overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+      text-align: center;
+      line-height: 1.15;
+      transition: clip-path 280ms ease, transform 280ms ease, opacity 280ms ease;
+    }
+    .script-base {
+      color: rgba(237, 244, 255, 0.36);
+      font-size: clamp(2.2rem, 7vw, 5.6rem);
+      letter-spacing: 0.03em;
+    }
+    .script-overlay {
+      color: #fff6df;
+      text-shadow: 0 0 20px rgba(247, 185, 85, 0.33), 0 0 55px rgba(89, 208, 194, 0.16);
+      font-size: clamp(2.3rem, 7.2vw, 5.7rem);
+      clip-path: inset(0 100% 0 0);
+      transform: scale(0.96);
+    }
+    .pulse-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      background: var(--gold);
+      box-shadow: 0 0 0 0 rgba(247,185,85,0.5);
+      animation: pulse 2.4s infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(247,185,85,0.45); }
+      80% { box-shadow: 0 0 0 18px rgba(247,185,85,0); }
+      100% { box-shadow: 0 0 0 0 rgba(247,185,85,0); }
+    }
+    #map {
+      height: 24rem;
+      border-radius: 1.25rem;
+      border: 1px solid rgba(255,255,255,0.08);
+      overflow: hidden;
+    }
+    .leaflet-container {
+      background: #030711;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .city-pill.active {
+      border-color: rgba(247,185,85,0.5);
+      background: rgba(247,185,85,0.14);
+      color: #fff4d8;
+    }
+    .city-pill {
+      transition: all 180ms ease;
+    }
+    .timeline-track {
+      appearance: none;
+      width: 100%;
+      background: transparent;
+    }
+    .timeline-track::-webkit-slider-runnable-track {
+      height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(89,208,194,0.45), rgba(247,185,85,0.45));
+    }
+    .timeline-track::-moz-range-track {
+      height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(89,208,194,0.45), rgba(247,185,85,0.45));
+    }
+    .timeline-track::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      margin-top: -7px;
+      border: 2px solid #fff6df;
+      background: #f7b955;
+      box-shadow: 0 0 20px rgba(247,185,85,0.35);
+    }
+    .timeline-track::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: 2px solid #fff6df;
+      background: #f7b955;
+      box-shadow: 0 0 20px rgba(247,185,85,0.35);
+    }
+    .language-card.active {
+      border-color: rgba(89,208,194,0.45);
+      background: linear-gradient(180deg, rgba(89,208,194,0.13), rgba(255,255,255,0.03));
+      transform: translateY(-2px);
+    }
+    .language-card { transition: transform 180ms ease, border-color 180ms ease, background 180ms ease; }
+    .ledger-row:hover { background: rgba(255,255,255,0.035); }
+    .mono-label {
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      font-size: 0.72rem;
+      color: #a8b6d8;
+    }
+    .reduced-note { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+      .reduced-note { display: inline; }
+    }
+  </style>
+</head>
+<body>
+  <main class="relative isolate">
+    <section class="hero-grid px-4 pt-8 pb-10 sm:px-6 lg:px-8">
+      <div class="mx-auto max-w-6xl">
+        <div class="glass overflow-hidden rounded-[2rem] p-6 sm:p-8 lg:p-10">
+          <div class="mb-6 flex flex-wrap items-center gap-3 text-sm text-slate-300">
+            <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1">Nightly Build · 2026-03-28</span>
+            <span class="rounded-full border border-amber-400/20 bg-amber-400/10 px-3 py-1 text-amber-100">Unfamiliar, magnificent, slightly neglected</span>
+            <span class="rounded-full border border-teal-400/20 bg-teal-400/10 px-3 py-1 text-teal-100">Mobile-first</span>
+          </div>
+          <div class="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
+            <div>
+              <p class="mono-label mb-3">Ajami Atlas</p>
+              <h1 class="max-w-3xl text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl">Africa's Arabic-script languages, hiding in plain sight.</h1>
+              <p class="mt-5 max-w-2xl text-lg leading-8 text-slate-300 sm:text-xl">Ajami — Arabic-derived writing adapted for African languages — has carried poetry, law, healing notes, Qur'anic study, trade letters, and local memory for centuries. This page follows the scripts from the Sahel to the Swahili coast, then lets you <span class="text-amber-200">forge the extra dots, lines, and vowels</span> that made Arabic letters fit entirely different tongues.</p>
+              <div class="mt-6 flex flex-wrap gap-3 text-sm text-slate-200">
+                <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1">Wolofal · ولوفال · wolofal</span>
+                <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1">Ajamī Hausa · عجمي هوسا · ʿajamī hausa</span>
+                <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1">Fulfulde Ajami · عجمي فولفلدي · ʿajamī fulfulde</span>
+                <span class="rounded-full border border-white/10 bg-white/5 px-3 py-1">Swahili Ajami · حروف كعربو · ḥurūf kiarabu</span>
+              </div>
+            </div>
+            <div class="glass rounded-[1.75rem] p-5 sm:p-6">
+              <div class="mb-4 flex items-center justify-between">
+                <div>
+                  <p class="mono-label">Wow interaction</p>
+                  <h2 class="mt-1 text-2xl font-bold text-white">The Diacritic Forge</h2>
+                </div>
+                <div class="pulse-dot" aria-hidden="true"></div>
+              </div>
+              <p class="mb-5 text-sm leading-7 text-slate-300">Ajami didn't usually invent whole alphabets from scratch. It bent Arabic letters until they could pronounce local reality. Drag the slider and watch a plain Arabic form acquire the extra marks needed for each language's sound world.</p>
+              <div class="script-shell mb-4" aria-live="polite">
+                <div id="scriptBase" class="script-base arabic">ب</div>
+                <div id="scriptOverlay" class="script-overlay arabic">پ</div>
+              </div>
+              <div class="mb-4 flex items-center justify-between gap-3 text-sm text-slate-300">
+                <span id="forgeBaseLabel">Base: ب · bāʾ</span>
+                <span id="forgeOverlayLabel" class="text-amber-100">Ajami form: پ · pe</span>
+              </div>
+              <input id="forgeSlider" class="timeline-track" type="range" min="0" max="100" step="1" value="62" aria-label="Reveal adapted Ajami letter" />
+              <div class="mt-5 grid gap-3 sm:grid-cols-2" id="forgeButtons"></div>
+              <p class="mt-4 text-xs leading-6 text-slate-400">Examples here are representative letter innovations associated with Ajami adaptation traditions in Africa and the wider Arabic-script world. <span class="reduced-note">Reduced-motion mode is on, so the flourish is behaving itself.</span></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="px-4 py-4 sm:px-6 lg:px-8">
+      <div class="mx-auto max-w-6xl grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+        <div class="glass rounded-[1.75rem] p-5 sm:p-6 lg:p-7">
+          <div class="mb-5 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p class="mono-label">Geography</p>
+              <h2 class="mt-1 text-3xl font-bold text-white">Routes of ink</h2>
+              <p class="mt-2 max-w-2xl text-sm leading-7 text-slate-300">Scrub the centuries. The map filters to traditions with documented presence or manuscript activity in that era range. Cities are chosen as practical anchors — not as exclusive owners of the script, because Ajami sprawls messily across regions, brotherhoods, schools, and traders' routes.</p>
+            </div>
+            <div class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-right">
+              <div class="text-xs uppercase tracking-[0.22em] text-slate-400">Active window</div>
+              <div id="eraLabel" class="mt-1 text-2xl font-bold text-amber-100">17th century</div>
+            </div>
+          </div>
+          <div class="mb-5">
+            <input id="timeline" class="timeline-track" type="range" min="0" max="6" step="1" value="4" aria-label="Ajami timeline scrubber" />
+            <div class="mt-3 grid grid-cols-4 gap-y-2 text-xs text-slate-400 sm:grid-cols-7">
+              <span>1000s</span><span>1200s</span><span>1500s</span><span>1700s</span><span>1800s</span><span>1900s</span><span>Now</span>
+            </div>
+          </div>
+          <div id="map"></div>
+          <div id="cityLegend" class="mt-5 flex flex-wrap gap-2"></div>
+        </div>
+
+        <div class="space-y-6">
+          <div class="glass rounded-[1.75rem] p-5 sm:p-6">
+            <p class="mono-label">At a glance</p>
+            <h2 class="mt-1 text-2xl font-bold text-white">What Ajami actually is</h2>
+            <ul class="mt-4 space-y-3 text-sm leading-7 text-slate-300">
+              <li><span class="text-teal-200">10th–12th centuries:</span> African languages begin appearing in Arabic-derived writing, first often as glosses, notes, names, or marginalia.</li>
+              <li><span class="text-teal-200">Not one script:</span> Ajami is a family of local solutions — dots, extra lines, flipped vowels, borrowed Persian/Urdu forms, Maghrebi habits, coastal reforms.</li>
+              <li><span class="text-teal-200">Not just religion:</span> It carried poetry, trade, healing recipes, chronicles, anti-colonial writing, and everyday teaching notes.</li>
+              <li><span class="text-teal-200">Still alive:</span> Even where Latin orthographies became dominant, Ajami survived in communities, mosques, manuscripts, signage, and digital revival work.</li>
+            </ul>
+          </div>
+
+          <div class="glass rounded-[1.75rem] p-5 sm:p-6">
+            <p class="mono-label">Selected traditions</p>
+            <h2 class="mt-1 text-2xl font-bold text-white">Tap a language</h2>
+            <div id="languageGrid" class="mt-4 grid gap-3"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="px-4 py-4 sm:px-6 lg:px-8">
+      <div class="mx-auto max-w-6xl grid gap-6 lg:grid-cols-[0.95fr_1.05fr]">
+        <div class="glass rounded-[1.75rem] p-5 sm:p-6 lg:p-7">
+          <p class="mono-label">Current focus</p>
+          <div class="mt-2 flex items-start justify-between gap-4">
+            <div>
+              <h2 id="detailTitle" class="text-3xl font-bold text-white">Wolofal</h2>
+              <p id="detailSubtitle" class="mt-2 text-sm text-slate-300">Senegal · Senegambia · a durable scholarly and popular tradition</p>
+            </div>
+            <span id="detailCentury" class="rounded-full border border-amber-400/20 bg-amber-400/10 px-3 py-1 text-sm text-amber-100">18th–21st c.</span>
+          </div>
+          <p id="detailBody" class="mt-5 text-sm leading-8 text-slate-300"></p>
+          <div class="mt-6 grid gap-4 sm:grid-cols-3">
+            <div class="rounded-2xl border border-white/10 bg-white/5 p-4">
+              <div class="text-xs uppercase tracking-[0.2em] text-slate-400">Script label</div>
+              <div id="detailScript" class="arabic mt-2 text-3xl text-white">ولوفال</div>
+              <div id="detailTranslit" class="mt-1 text-sm text-slate-300">wolofal</div>
+            </div>
+            <div class="rounded-2xl border border-white/10 bg-white/5 p-4">
+              <div class="text-xs uppercase tracking-[0.2em] text-slate-400">Distinctive move</div>
+              <div id="detailFeature" class="mt-2 text-base font-semibold text-teal-100"></div>
+            </div>
+            <div class="rounded-2xl border border-white/10 bg-white/5 p-4">
+              <div class="text-xs uppercase tracking-[0.2em] text-slate-400">Carried by</div>
+              <div id="detailUse" class="mt-2 text-base font-semibold text-amber-100"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass rounded-[1.75rem] p-5 sm:p-6 lg:p-7">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p class="mono-label">Static JSON ledger</p>
+              <h2 class="mt-1 text-3xl font-bold text-white">Manuscript and print anchors</h2>
+            </div>
+            <div class="text-sm text-slate-400">Selected examples, not an exhaustive census</div>
+          </div>
+          <div class="mt-5 overflow-hidden rounded-2xl border border-white/10">
+            <table class="min-w-full border-collapse text-left text-sm">
+              <thead class="bg-white/5 text-slate-300">
+                <tr>
+                  <th class="px-4 py-3 font-medium">Place</th>
+                  <th class="px-4 py-3 font-medium">Tradition</th>
+                  <th class="px-4 py-3 font-medium">Century signal</th>
+                  <th class="px-4 py-3 font-medium">Why it matters</th>
+                </tr>
+              </thead>
+              <tbody id="ledgerBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="px-4 py-8 sm:px-6 lg:px-8">
+      <div class="mx-auto max-w-6xl glass rounded-[1.75rem] p-5 sm:p-6 lg:p-8">
+        <p class="mono-label">Three takeaways</p>
+        <div class="mt-3 grid gap-4 md:grid-cols-3">
+          <article class="rounded-2xl border border-white/10 bg-white/5 p-5">
+            <h3 class="text-lg font-semibold text-white">1. Script is negotiated reality</h3>
+            <p class="mt-2 text-sm leading-7 text-slate-300">An alphabet arrives with power, prestige, and habit. Then local speakers quietly hijack it. Ajami is that hijack made visible: language refusing to be flattened.</p>
+          </article>
+          <article class="rounded-2xl border border-white/10 bg-white/5 p-5">
+            <h3 class="text-lg font-semibold text-white">2. Margins become archives</h3>
+            <p class="mt-2 text-sm leading-7 text-slate-300">Many early examples survive in glosses, names, and side-notes. Tiny marks in the margin turn out to be whole worlds of literacy history.</p>
+          </article>
+          <article class="rounded-2xl border border-white/10 bg-white/5 p-5">
+            <h3 class="text-lg font-semibold text-white">3. "Foreign" never stayed foreign</h3>
+            <p class="mt-2 text-sm leading-7 text-slate-300">The word <span class="arabic">عجمي</span> <span class="italic">ʿajamī</span> originally meant foreign. In Africa it became the opposite: a script naturalized by use, memory, and local sound.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const eras = [
+      { label: '10th–12th centuries', year: 1100 },
+      { label: '13th century', year: 1250 },
+      { label: '16th century', year: 1600 },
+      { label: '17th century', year: 1700 },
+      { label: '18th–19th centuries', year: 1850 },
+      { label: '20th century', year: 1950 },
+      { label: '21st century', year: 2020 }
+    ];
+
+    const languages = [
+      {
+        id: 'wolofal',
+        name: 'Wolofal',
+        script: 'ولوفال',
+        translit: 'wolofal',
+        region: 'Senegal · Senegambia',
+        centuries: '18th–21st c.',
+        from: 1700,
+        to: 2026,
+        feature: 'Systematic local diacritics for Wolof and Pulaar sounds.',
+        use: 'Poetry, pedagogy, newspapers, public signage, Murid scholarship.',
+        description: 'Wolofal is the best-known Senegambian Ajami tradition. In modern Senegal it remains visible far beyond manuscript culture: devotional writing, murals, posters, educational materials, and public visual culture. It demonstrates that Ajami is not only archival — it can still be street-level and alive.',
+        marker: [14.7167, -17.4677],
+        cities: ['Dakar', 'Touba', 'Saint-Louis'],
+        color: '#f7b955'
+      },
+      {
+        id: 'hausa',
+        name: 'Hausa Ajami',
+        script: 'عجمي هوسا',
+        translit: 'ʿajamī hausa',
+        region: 'Northern Nigeria · Niger',
+        centuries: '17th–21st c.',
+        from: 1650,
+        to: 2026,
+        feature: 'Expanded letters for implosives and ejectives outside Arabic phonology.',
+        use: 'Chronicles, emirate correspondence, legal notes, reformist and anti-colonial writing.',
+        description: 'Hausa Ajami flourished around emirates, scholars, and courtly correspondence. Even after Latin-script Boko became dominant under colonial administration, Ajami persisted in Islamic schooling and manuscript practice. It is a perfect case of digraphia: two scripts, one language, different social worlds.',
+        marker: [12.0022, 8.5920],
+        cities: ['Kano', 'Sokoto', 'Katsina'],
+        color: '#59d0c2'
+      },
+      {
+        id: 'fulfulde',
+        name: 'Fulfulde Ajami',
+        script: 'عجمي فولفلدي',
+        translit: 'ʿajamī fulfulde',
+        region: 'Futa Jallon · Sokoto belt · wider Sahel',
+        centuries: '18th–21st c.',
+        from: 1750,
+        to: 2026,
+        feature: 'Flexible local notation across wide Fula-speaking regions.',
+        use: 'Poetry, didactic verse, scholarly circulation, women’s authorship including Nana Asma’u.',
+        description: 'Fulfulde Ajami spread across a language zone rather than a single state. That makes it beautifully unruly. The same language appears in multiple local conventions, tied to reform movements, itinerant scholarship, and pedagogical verse. Nana Asma’u’s poetry is one of its most luminous witnesses.',
+        marker: [11.3182, -12.2833],
+        cities: ['Timbo', 'Sokoto', 'Dinguiraye'],
+        color: '#a78bfa'
+      },
+      {
+        id: 'swahili',
+        name: 'Swahili Ajami',
+        script: 'حروفِ زَ كِعَرَبُ',
+        translit: 'ḥurūf za kiarabu',
+        region: 'Lamu · Mombasa · Zanzibar · Swahili coast',
+        centuries: '17th–21st c.',
+        from: 1600,
+        to: 2026,
+        feature: 'Coastal reforms for five vowels and Swahili consonants.',
+        use: 'Poetry, letters, coastal scholarship, manuscript preservation, digital revival.',
+        description: 'Swahili Ajami grew on the Indian Ocean coast, where Arabic writing entered towns long before a fully standardized Swahili version existed. In later reform attempts, scholars proposed ways to mark Swahili vowels and consonants more precisely. Today it lives again through digitization and keyboard work.',
+        marker: [-4.0435, 39.6682],
+        cities: ['Lamu', 'Mombasa', 'Zanzibar'],
+        color: '#ff8db8'
+      },
+      {
+        id: 'mandinka',
+        name: 'Mandinka Ajami',
+        script: 'عجمي ماندينكا',
+        translit: 'ʿajamī māndinkā',
+        region: 'Gambia · Casamance · Guinea-Bissau',
+        centuries: '18th–20th c.',
+        from: 1750,
+        to: 2000,
+        feature: 'Mandé adaptation with regionally varying vowel strategies.',
+        use: 'Esoteric knowledge, trade, healing notes, family archives, devotional writing.',
+        description: 'Mandinka Ajami often survives in private and practical genres — the kinds of texts empires rarely catalogue properly. Recipes, talismans, family papers, and teaching materials remind us that literacy history is not only made of polished books.',
+        marker: [13.4549, -16.5790],
+        cities: ['Banjul', 'Basse', 'Ziguinchor'],
+        color: '#34d399'
+      },
+      {
+        id: 'songhay',
+        name: 'Songhay / early glosses',
+        script: 'عجمي سنغي',
+        translit: 'ʿajamī songhay',
+        region: 'Niger bend · Gao corridor',
+        centuries: '13th–17th c.',
+        from: 1200,
+        to: 1700,
+        feature: 'Earliest surviving traces often appear as names and glosses inside Arabic contexts.',
+        use: 'Titles, tomb inscriptions, marginal words, early documentary traces.',
+        description: 'One of the oldest surviving windows into Ajami is not a polished Songhay book but fragments: names and local words threaded through Arabic inscriptions and notes. That is the sneaky grandeur of manuscript history — worlds begin in side-comments.',
+        marker: [16.2667, -0.0500],
+        cities: ['Gao', 'Agadez'],
+        color: '#60a5fa'
+      }
+    ];
+
+    const ledger = [
+      { place: 'Niger bend tomb inscriptions', tradition: 'Songhay traces', century: '13th c.', note: 'Among the oldest surviving Ajami evidence: local words embedded in Arabic funerary inscription formulas.' },
+      { place: 'Kano', tradition: 'Hausa Ajami', century: '18th–19th c.', note: 'Major urban manuscript ecosystem linking emirate administration, scholarship, and commerce.' },
+      { place: 'Sokoto', tradition: 'Fulfulde + Hausa Ajami', century: '19th c.', note: 'Caliphal scholarly production, reformist writing, and Nana Asma’u’s pedagogical verse.' },
+      { place: 'Touba', tradition: 'Wolofal', century: '20th–21st c.', note: 'Devotional and educational publishing helped keep Ajami visible in public culture.' },
+      { place: 'Lamu & Mombasa', tradition: 'Swahili Ajami', century: '17th–20th c.', note: 'Coastal manuscript tradition with later reform efforts to better fit Swahili phonology.' },
+      { place: 'Senegambia family archives', tradition: 'Mandinka Ajami', century: '18th–20th c.', note: 'Private notebooks preserve trade, healing, and religious knowledge often omitted from state archives.' }
+    ];
+
+    const forgeData = [
+      {
+        key: 'p',
+        title: 'The /p/ problem',
+        base: 'ب',
+        baseName: 'bāʾ',
+        overlay: 'پ',
+        overlayName: 'pe',
+        summary: 'Arabic lacks /p/. A common solution is to add three dots to ب, borrowing a strategy also known from Persian and Urdu script traditions.'
+      },
+      {
+        key: 'v',
+        title: 'The /v/ problem',
+        base: 'ف',
+        baseName: 'fāʾ',
+        overlay: 'ڤ',
+        overlayName: 've',
+        summary: 'To write /v/, many Arabic-script adaptations add dots to ف. Ajami traditions often reuse these proven hacks instead of inventing a fresh alphabet.'
+      },
+      {
+        key: 'swahili-t',
+        title: 'Swahili alveolar t',
+        base: 'ت',
+        baseName: 'tāʾ',
+        overlay: 'ٿ',
+        overlayName: 'modified tāʾ',
+        summary: 'Swahili reformers proposed extra-dot letters to separate sounds Arabic collapses together, making local pronunciation more legible on the page.'
+      },
+      {
+        key: 'swahili-d',
+        title: 'Swahili alveolar d',
+        base: 'د',
+        baseName: 'dāl',
+        overlay: 'ڐ',
+        overlayName: 'modified dāl',
+        summary: 'Another coastal adjustment: push beyond Arabic phonology by adding dots to build a better fit for Swahili consonants.'
+      }
+    ];
+
+    const timelineEl = document.getElementById('timeline');
+    const eraLabelEl = document.getElementById('eraLabel');
+    const languageGridEl = document.getElementById('languageGrid');
+    const detailTitleEl = document.getElementById('detailTitle');
+    const detailSubtitleEl = document.getElementById('detailSubtitle');
+    const detailCenturyEl = document.getElementById('detailCentury');
+    const detailBodyEl = document.getElementById('detailBody');
+    const detailScriptEl = document.getElementById('detailScript');
+    const detailTranslitEl = document.getElementById('detailTranslit');
+    const detailFeatureEl = document.getElementById('detailFeature');
+    const detailUseEl = document.getElementById('detailUse');
+    const cityLegendEl = document.getElementById('cityLegend');
+    const ledgerBodyEl = document.getElementById('ledgerBody');
+    const forgeButtonsEl = document.getElementById('forgeButtons');
+    const forgeSliderEl = document.getElementById('forgeSlider');
+    const scriptBaseEl = document.getElementById('scriptBase');
+    const scriptOverlayEl = document.getElementById('scriptOverlay');
+    const forgeBaseLabelEl = document.getElementById('forgeBaseLabel');
+    const forgeOverlayLabelEl = document.getElementById('forgeOverlayLabel');
+
+    let selectedLanguageId = 'wolofal';
+    let selectedForgeKey = 'p';
+    const markers = [];
+
+    const map = L.map('map', { zoomControl: false, scrollWheelZoom: false }).setView([12.6, 12.5], 3);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      subdomains: 'abcd',
+      maxZoom: 19
+    }).addTo(map);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    function markerIcon(color) {
+      return L.divIcon({
+        className: '',
+        html: `<div style="width:16px;height:16px;border-radius:999px;background:${color};border:2px solid rgba(255,255,255,0.9);box-shadow:0 0 0 8px ${color}22;"></div>`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8]
+      });
+    }
+
+    function renderLedger() {
+      ledgerBodyEl.innerHTML = ledger.map(item => `
+        <tr class="ledger-row border-t border-white/10 align-top">
+          <td class="px-4 py-4 font-medium text-white">${item.place}</td>
+          <td class="px-4 py-4 text-slate-200">${item.tradition}</td>
+          <td class="px-4 py-4 text-slate-300">${item.century}</td>
+          <td class="px-4 py-4 text-slate-400">${item.note}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderLanguageCards(activeEraYear) {
+      languageGridEl.innerHTML = languages.map(lang => {
+        const activeInEra = activeEraYear >= lang.from && activeEraYear <= lang.to;
+        return `
+          <button class="language-card rounded-2xl border px-4 py-4 text-left ${lang.id === selectedLanguageId ? 'active border-white/20' : 'border-white/10 bg-white/5'} ${activeInEra ? '' : 'opacity-60'}" data-language="${lang.id}">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <div class="text-base font-semibold text-white">${lang.name}</div>
+                <div class="mt-1 text-sm text-slate-400">${lang.region}</div>
+              </div>
+              <span class="rounded-full px-2 py-1 text-xs ${activeInEra ? 'bg-emerald-400/10 text-emerald-200' : 'bg-white/5 text-slate-400'}">${activeInEra ? 'visible now' : 'outside era'}</span>
+            </div>
+            <div class="mt-3 text-sm text-slate-300">${lang.feature}</div>
+          </button>
+        `;
+      }).join('');
+
+      languageGridEl.querySelectorAll('[data-language]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedLanguageId = btn.dataset.language;
+          updateUI();
+        });
+      });
+    }
+
+    function renderDetails() {
+      const lang = languages.find(item => item.id === selectedLanguageId) || languages[0];
+      detailTitleEl.textContent = lang.name;
+      detailSubtitleEl.textContent = lang.region;
+      detailCenturyEl.textContent = lang.centuries;
+      detailBodyEl.textContent = lang.description;
+      detailScriptEl.textContent = lang.script;
+      detailTranslitEl.textContent = lang.translit;
+      detailFeatureEl.textContent = lang.feature;
+      detailUseEl.textContent = lang.use;
+    }
+
+    function renderMap(activeEraYear) {
+      markers.forEach(m => map.removeLayer(m));
+      markers.length = 0;
+      cityLegendEl.innerHTML = '';
+
+      const visible = languages.filter(lang => activeEraYear >= lang.from && activeEraYear <= lang.to);
+      const bounds = [];
+
+      visible.forEach(lang => {
+        const marker = L.marker(lang.marker, { icon: markerIcon(lang.color) }).addTo(map);
+        marker.bindPopup(`
+          <div style="min-width:200px; color:#0f172a; font-family:Inter,system-ui,sans-serif;">
+            <div style="font-weight:700; margin-bottom:4px;">${lang.name}</div>
+            <div style="font-size:12px; color:#334155;">${lang.region}</div>
+            <div style="margin-top:8px; font-size:12px; line-height:1.5; color:#475569;">${lang.use}</div>
+          </div>
+        `);
+        marker.on('click', () => {
+          selectedLanguageId = lang.id;
+          updateUI(false);
+        });
+        markers.push(marker);
+        bounds.push(lang.marker);
+
+        cityLegendEl.insertAdjacentHTML('beforeend', `
+          <button class="city-pill rounded-full border border-white/10 bg-white/5 px-3 py-2 text-sm text-slate-300 ${selectedLanguageId === lang.id ? 'active' : ''}" data-city="${lang.id}">${lang.name} · ${lang.cities.join(' · ')}</button>
+        `);
+      });
+
+      cityLegendEl.querySelectorAll('[data-city]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedLanguageId = btn.dataset.city;
+          updateUI(false);
+          const lang = languages.find(item => item.id === selectedLanguageId);
+          if (lang) map.flyTo(lang.marker, 5, { duration: 1.2 });
+        });
+      });
+
+      if (bounds.length > 1) map.fitBounds(bounds, { padding: [32, 32] });
+      else if (bounds.length === 1) map.setView(bounds[0], 5);
+    }
+
+    function renderForge() {
+      const item = forgeData.find(entry => entry.key === selectedForgeKey) || forgeData[0];
+      scriptBaseEl.textContent = item.base;
+      scriptOverlayEl.textContent = item.overlay;
+      forgeBaseLabelEl.textContent = `Base: ${item.base} · ${item.baseName}`;
+      forgeOverlayLabelEl.textContent = `Ajami form: ${item.overlay} · ${item.overlayName}`;
+      const reveal = Number(forgeSliderEl.value);
+      scriptOverlayEl.style.clipPath = `inset(0 ${100 - reveal}% 0 0)`;
+      scriptOverlayEl.style.transform = `scale(${0.95 + (reveal / 100) * 0.06})`;
+
+      forgeButtonsEl.innerHTML = forgeData.map(entry => `
+        <button class="rounded-2xl border px-4 py-3 text-left ${entry.key === selectedForgeKey ? 'border-amber-300/40 bg-amber-300/10 text-white' : 'border-white/10 bg-white/5 text-slate-300'}" data-forge="${entry.key}">
+          <div class="text-sm font-semibold">${entry.title}</div>
+          <div class="mt-1 text-xs leading-6 ${entry.key === selectedForgeKey ? 'text-amber-50/90' : 'text-slate-400'}">${entry.summary}</div>
+        </button>
+      `).join('');
+
+      forgeButtonsEl.querySelectorAll('[data-forge]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedForgeKey = btn.dataset.forge;
+          renderForge();
+        });
+      });
+    }
+
+    function updateUI(refreshMap = true) {
+      const era = eras[Number(timelineEl.value)] || eras[0];
+      eraLabelEl.textContent = era.label;
+      renderLanguageCards(era.year);
+      renderDetails();
+      if (refreshMap) renderMap(era.year);
+      renderForge();
+    }
+
+    timelineEl.addEventListener('input', () => updateUI());
+    forgeSliderEl.addEventListener('input', () => renderForge());
+
+    renderLedger();
+    updateUI();
+  </script>
+</body>
+</html>
